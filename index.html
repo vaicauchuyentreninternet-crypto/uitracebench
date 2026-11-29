@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>UITraceBench | Focus survives a refresh?</title>
+<style>
+:root{color-scheme:dark;--bg:#101516;--panel:#182021;--field:#12191a;--line:#354446;--text:#edf3ed;--sub:#b7c8bf;--accent:#c1f1ae;--bad:#ffd0b9;--max:1040px}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:16px/1.55 system-ui,sans-serif}
+main{max-width:var(--max);padding:clamp(24px,6vw,80px) clamp(17px,4vw,48px);margin:auto}
+header{max-width:660px;margin-bottom:32px}.eyebrow{color:var(--accent);letter-spacing:.1em;font-size:.8rem;font-weight:700;margin:0}
+h1{font-size:clamp(2rem,6vw,3.5rem);line-height:1.05;letter-spacing:-.045em;margin:.5rem 0 1rem}h2{font-size:1.18rem;letter-spacing:-.018em;margin:0}
+p{margin:0;color:var(--sub)}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+article{min-width:0;background:var(--panel);padding:clamp(17px,4vw,25px);border:1px solid var(--line);border-radius:16px}
+article>p{margin:.35rem 0 1rem;font-size:.9rem}.sample{display:grid;gap:.35rem;font-size:.9rem}
+input{display:block;width:100%;min-width:0;box-sizing:border-box;color:var(--text);font:inherit;background:var(--field);border:1px solid var(--line);border-radius:8px;padding:.65rem}
+input:focus,button:focus-visible{outline:2px solid var(--accent);outline-offset:3px}.status{font-size:.76rem;color:var(--sub);margin:.75rem 0}
+button{cursor:pointer;background:var(--accent);color:#102018;font:650 .9rem system-ui,sans-serif;border:0;border-radius:8px;padding:.65rem .85rem;min-height:42px}
+button[aria-disabled=true]{opacity:.65}.result{display:block;min-height:3rem;color:var(--sub);font-size:.86rem;padding-top:.85rem}
+[data-result=pass] .result{color:var(--accent)}[data-result=fail] .result{color:var(--bad)}
+footer{font-size:.82rem;margin-top:24px;color:var(--sub)}
+@media(max-width:630px){.grid{grid-template-columns:1fr}}
+@media(prefers-reduced-motion:reduce){*{scroll-behavior:auto}}
+</style>
+</head>
+<body>
+<main>
+<header>
+<p class="eyebrow">UITRACEBENCH / INTERACTION CHECK</p>
+<h1>Does the input survive a refresh?</h1>
+<p>Replay an edit that has not started yet. The browser focuses the field, waits for a simulated result from the server, then checks whether the same field still has focus.</p>
+</header>
+<div class="grid">
+<article id="buggy" data-run="ready" data-result="none">
+<h2>Before the fix</h2>
+<p>A background update redraws the whole form.</p>
+<div class="mount"></div>
+<div class="status">Inventory updates: <b class="counter">0</b>.</div>
+<button type="button" class="replay">Replay before</button>
+<output class="result" aria-live="polite">Ready to replay.</output>
+</article>
+<article id="fixed" data-run="ready" data-result="none">
+<h2>After the fix</h2>
+<p>The update changes only the status counter.</p>
+<div class="mount"></div>
+<div class="status">Inventory updates: <b class="counter">0</b>.</div>
+<button type="button" class="replay">Replay after</button>
+<output class="result" aria-live="polite">Ready to replay.</output>
+</article>
+</div>
+<footer>Original synthetic fixture. No network calls, real inventory, or application data.</footer>
+</main>
+<script>
+'use strict';
+const waitMs = 1700;
+for (const pane of document.querySelectorAll('article')) {
+  const mount = pane.querySelector('.mount');
+  const button = pane.querySelector('.replay');
+  const counter = pane.querySelector('.counter');
+  const out = pane.querySelector('.result');
+  let updates = 0;
+
+  function replaceEditor(value = '') {
+    const label = document.createElement('label');
+    label.className = 'sample';
+    const input = document.createElement('input');
+    input.setAttribute('autocomplete','off');
+    input.placeholder = 'Add a picking note';
+    input.value = value;
+    label.append('Picking note', input);
+    mount.replaceChildren(label);
+    return input;
+  }
+  replaceEditor();
+
+  button.addEventListener('click', () => {
+    if (pane.dataset.run === 'waiting') return;
+    pane.dataset.run = 'waiting';
+    pane.dataset.result = 'none';
+    button.setAttribute('aria-disabled','true');
+    const start = replaceEditor();
+    start.focus();
+    out.textContent = 'Focused. Waiting for the update…';
+    window.setTimeout(() => {
+      const focusedAtRefresh = document.activeElement === start;
+      const valueAtRefresh = start.value;
+      counter.textContent = String(++updates);
+      if (pane.id === 'buggy') replaceEditor(valueAtRefresh);
+      const end = mount.querySelector('input');
+      const preserved = start === end && document.activeElement === end;
+      pane.dataset.preFocused = String(focusedAtRefresh);
+      pane.dataset.preTyped = String(valueAtRefresh.length > 0);
+      pane.dataset.sameNode = String(start === end);
+      pane.dataset.stillFocused = String(document.activeElement === end);
+      pane.dataset.result = !focusedAtRefresh || valueAtRefresh ? 'invalid' : preserved ? 'pass' : 'fail';
+      out.textContent = pane.dataset.result === 'invalid' ? 'Replay changed by user input or focus. Run again without interacting.' :
+        preserved ? 'PASS: same field, still focused.' : 'FAIL: field replaced; focus lost.';
+      pane.dataset.run = 'done';
+      button.removeAttribute('aria-disabled');
+    }, waitMs);
+  });
+}
+</script>
+</body>
+</html>

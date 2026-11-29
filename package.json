@@ -1,0 +1,9 @@
+{
+  "name": "uitracebench-demo",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Reproducible browser evidence for a focus-loss regression",
+  "scripts": {"test": "node replay.cjs"},
+  "engines": {"node": ">=20"},
+  "devDependencies": {"playwright": "1.62.1"}
+}
